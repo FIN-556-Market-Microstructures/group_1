@@ -346,8 +346,108 @@ def fig_levers(res: Path, out: Path):
     save(fig, out, "levers")
 
 
+# E8 benchmark (docs/results.md, "Third parser: pcapmbo"): one 10-minute Nasdaq capture, NVDA + AAPL + TSLA,
+# order book on, Apple M4 Pro. Recorded numbers, not market data.
+PARSERS = [("Python reference parser", 53.4, 4550, MUTED),
+           ("C++ build of the same parser", 3.5, 77, ORANGE),
+           ("pcapmbo, ITCH decoding", 3.3, 17, BLUE),
+           ("pcapmbo, MBO records", 3.4, 365, BLUE)]
+
+
+def fig_parsers(res: Path, out: Path):
+    fig, (a, b) = plt.subplots(1, 2, figsize=(W, 2.0), sharey=True, gridspec_kw={"wspace": 0.08})
+    y = np.arange(len(PARSERS))[::-1]
+    for ax, k, unit, title in ((a, 1, "s", "Wall time (seconds, log scale)"),
+                               (b, 2, "MB", "Peak memory (MB, log scale)")):
+        vals = np.array([p[k] for p in PARSERS], dtype=float)
+        cols = [p[3] for p in PARSERS]
+        ax.set_xscale("log")
+        lo = 1 if unit == "s" else 8
+        ax.hlines(y, lo, vals, color=cols, lw=1.6, zorder=2)
+        dot(ax, vals, y, cols, size=40)
+        for yi, v in zip(y, vals):
+            label = f"{v:,.1f} s" if unit == "s" else (f"{v / 1000:.2f} GB" if v >= 1000 else f"{v:,.0f} MB")
+            ax.text(v * 1.25, yi, label, va="center", fontsize=7.5, color=INK)
+        ax.set_xlim(lo, vals.max() * 6)
+        ax.set_xlabel(title)
+        ax.grid(axis="y", visible=False)
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(lambda v, _: f"{v:,.0f}"))
+    a.set_yticks(y, [p[0] for p in PARSERS])
+    a.set_title("Decoding one 10-minute Nasdaq capture (1.1 GB, 45 million messages)")
+    save(fig, out, "parsers")
+
+
+# --------------------------------------------------------------------------- 11. second stock
+
+def fig_second_stock(res: Path, out: Path, other: str = "TSLA"):
+    """NVDA vs a second stock, three panels of paired dots (one unit each)."""
+    folder = res / other.lower()
+    if not (folder / "e12" / "test_grid.csv").exists():
+        print(f"  second_stock: skipped ({folder} not found)")
+        return
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from compare_stocks import metrics
+    a, b = metrics(res), metrics(folder)
+
+    def get(m, sec, key):
+        hit = [v for (s_, k), (v, _) in m.items() if s_.startswith(sec) and k.startswith(key)]
+        return float(hit[0])
+
+    panels = [
+        ("The market: how often the spread is one cent, and how fills happen", "%", (-9, 100), [
+            ("Book events at a 1-cent spread", 100 * get(a, "Market", "Share of book"), 100 * get(b, "Market", "Share of book")),
+            ("Posted fills where the price ran through", 100 * get(a, "Posting", "Fills by"), 100 * get(b, "Posting", "Fills by")),
+        ], None),
+        ("Forecasts: accuracy of the direction call", "%", (50, 72), [
+            ("Next move, queue imbalance alone", 100 * get(a, "Direction", "Accuracy, queue"), 100 * get(b, "Direction", "Accuracy, queue")),
+            ("Next move, LightGBM (38 features)", 100 * get(a, "Direction", "Accuracy, LightGBM"), 100 * get(b, "Direction", "Accuracy, LightGBM")),
+            ("Sign of the 10 ms change, LightGBM", 100 * get(a, "Prediction", "LightGBM hit"), 100 * get(b, "Prediction", "LightGBM hit")),
+        ], 50),
+        ("Market making: rebate per share needed to break even", "¢", (0, 2.0), [
+            ("Quote, deciding every 100 ms", get(a, "Quoting, 100", "No signal: break"), get(b, "Quoting, 100", "No signal: break")),
+            ("Quote, deciding at book events", get(a, "Quoting, book", "No signal: break"), get(b, "Quoting, book", "No signal: break")),
+            ("… with no delay at all", get(a, "Quoting, book", "No delay"), get(b, "Quoting, book", "No delay")),
+        ], 0.32),
+    ]
+    heights = [len(p[3]) + 0.9 for p in panels]
+    fig, axes = plt.subplots(3, 1, figsize=(W, 4.9), gridspec_kw={"height_ratios": heights, "hspace": 0.95})
+    for ax, (title, unit, lim, rows, ref) in zip(axes, panels):
+        y = np.arange(len(rows))[::-1]
+        for yi, (lab, va, vb) in zip(y, rows):
+            ax.plot([va, vb], [yi, yi], color=LIGHT, lw=2.4, zorder=1)
+            dot(ax, va, yi, BLUE, size=48)
+            dot(ax, vb, yi, VIOLET, size=48)
+            fmt = (lambda v: f"{v:.0f}%" if lim[1] - lim[0] > 40 else f"{v:.1f}%") if unit == "%" else (lambda v: f"{v:.2f}¢")
+            span = lim[1] - lim[0]
+            for v, other_v in ((va, vb), (vb, va)):
+                right = v >= other_v
+                ax.text(v + (0.022 if right else -0.022) * span, yi, fmt(v), va="center",
+                        ha="left" if right else "right", fontsize=7.6, color=INK)
+        if ref is not None:
+            ax.axvline(ref, color=MUTED, lw=0.9, zorder=0)
+            lab = "coin flip" if unit == "%" else "highest rebate tested"
+            ax.text(ref + 0.01 * (lim[1] - lim[0]), len(rows) - 0.45, lab, fontsize=7.2, color=INK2)
+        ax.set_yticks(y, [r[0] for r in rows])
+        ax.set_xlim(*lim)
+        if unit == "%":
+            lo = 0 if lim[0] < 0 else lim[0]
+            ax.set_xticks(np.arange(lo, lim[1] + 0.1, 20 if lim[1] - lim[0] > 40 else 5))
+        else:
+            ax.set_xticks(np.arange(0, lim[1] + 0.01, 0.5))
+        ax.set_ylim(-0.6, len(rows) - 0.15)
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+            (lambda v, _: f"{v:.0f}%") if unit == "%" else (lambda v, _: f"{v:.1f}¢")))
+        ax.spines["bottom"].set_bounds(max(lim[0], 0), lim[1])
+        ax.grid(axis="y", visible=False)
+        ax.set_title(title, fontsize=8.8)
+    handles = [plt.Line2D([], [], marker="o", ls="", color=BLUE, markersize=6.5, label="NVDA"),
+               plt.Line2D([], [], marker="o", ls="", color=VIOLET, markersize=6.5, label=other)]
+    fig.legend(handles=handles, loc="upper right", ncol=2, bbox_to_anchor=(0.99, 1.005))
+    save(fig, out, "second_stock")
+
+
 FIGURES = [fig_r2_horizon, fig_importance, fig_days, fig_direction, fig_costs, fig_markouts, fig_waterfall,
-           fig_breakeven, fig_levers]
+           fig_breakeven, fig_levers, fig_parsers, fig_second_stock]
 
 
 def main(argv=None) -> int:
