@@ -26,4 +26,5 @@ python scripts/make_report_figures.py          # reads results/, writes report/f
 ```
 
 It needs the results folders `results/e4`, `e5`, `e6`, `e7a`, `e7b`, `e7c`, `e10`, `e11`, `e12` (from Box
-`fin556/results/`).
+`fin556/results/`). The second-stock figure also needs `results/tsla` (from Box `fin556/tsla/results`, without the
+parquet files); it is skipped if that folder is missing.
