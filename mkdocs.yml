@@ -28,6 +28,7 @@ nav:
   - Experiments: experiments.md
   - Results: results.md
   - Fill simulator demo: fill-demo.md
+  - Strategy replay (live demo): strategy-demo.md
   - Claude skill: skill.md
   - Another stock: second-stock.md
   - Run on a new machine: new-machine.md

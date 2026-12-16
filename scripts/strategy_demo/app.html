@@ -1,0 +1,472 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Strategy replay: market making in slow motion</title>
+<meta name="claude:search" content="An interactive demo of a market-making strategy replayed in slow motion on a synthetic order book. Viewers play, pause and jump between fills, change the trader's latency and switch a forecast on or off, and watch queue position, fills and per-share profit update. Navy and grey charts, an order-book ladder and a two-clock timeline, followed by summary charts of real study results.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --ink: #17223A; --body: #47536A; --muted: #7A8597; --line: #E3E8EF; --panel: #F7F9FB;
+    --navy: #1F3A5F; --blue: #3F6A9C; --lblue: #9DB9DC; --pale: #E3EAF3;
+    --grey: #A3ADBB; --lgrey: #D8DEE6; --bid: #3F6A9C; --ask: #8A97AA;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #fff; color: var(--ink); }
+  body { font: 14px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  .mono, .num { font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 24px 48px; }
+  .eyebrow { font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: var(--muted); font-weight: 600; }
+  h1 { font-size: 30px; line-height: 1.2; margin: 6px 0 8px; letter-spacing: -.01em; }
+  h2 { font-size: 20px; margin: 0 0 4px; letter-spacing: -.005em; }
+  .lede { color: var(--body); font-size: 16px; max-width: 820px; margin: 0; }
+  .sub { color: var(--muted); margin: 0 0 14px; max-width: 860px; }
+  section { margin-top: 36px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 20px; }
+  .kpi { border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; background: #fff; }
+  .kpi .v { font-size: 26px; font-weight: 700; color: var(--navy); letter-spacing: -.01em; }
+  .kpi .k { color: var(--body); font-size: 13px; }
+  .kpi.alt .v { color: var(--grey); }
+  /* controls */
+  .bar { display: flex; flex-wrap: wrap; gap: 14px 22px; align-items: center; padding: 12px 14px; border: 1px solid var(--line);
+         border-radius: 10px 10px 0 0; background: var(--panel); }
+  .grp { display: flex; align-items: center; gap: 8px; }
+  .grp > .lab { font-size: 12px; color: var(--muted); font-weight: 600; text-transform: uppercase; letter-spacing: .05em; }
+  .seg { display: inline-flex; border: 1px solid var(--lgrey); border-radius: 8px; overflow: hidden; background: #fff; }
+  .seg button { border: 0; background: transparent; padding: 6px 10px; font: inherit; font-size: 13px; color: var(--body); cursor: pointer; }
+  .seg button + button { border-left: 1px solid var(--lgrey); }
+  .seg button.on { background: var(--navy); color: #fff; }
+  .btn { border: 1px solid var(--lgrey); background: #fff; border-radius: 8px; padding: 6px 12px; font: inherit; font-size: 13px; cursor: pointer; color: var(--ink); }
+  .btn.primary { background: var(--navy); border-color: var(--navy); color: #fff; min-width: 84px; font-weight: 600; }
+  .btn:focus-visible, .seg button:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+  .clock { margin-left: auto; font-size: 13px; color: var(--body); }
+  .clock b { color: var(--ink); }
+  .stage { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; padding: 16px; }
+  .grid { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff; }
+  .card h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
+  .card h3 span { text-transform: none; letter-spacing: 0; font-weight: 500; }
+  svg text { font-family: Inter, system-ui, sans-serif; }
+  .legend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 12px; color: var(--body); margin-top: 6px; }
+  .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 5px; vertical-align: -1px; }
+  .note { font-size: 12.5px; color: var(--muted); }
+  .feed { font-size: 12.5px; max-height: 154px; overflow: auto; }
+  .feed div { display: grid; grid-template-columns: 74px 1fr 64px; gap: 8px; padding: 4px 0; border-bottom: 1px solid var(--line); }
+  .feed .pos { color: var(--navy); font-weight: 600; } .feed .neg { color: var(--grey); font-weight: 600; }
+  .two { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+  .callout { border-left: 3px solid var(--navy); background: var(--pale); padding: 10px 14px; border-radius: 0 8px 8px 0; color: var(--ink); font-size: 14px; }
+  footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
+  a { color: var(--navy); }
+  @media (max-width: 900px) { .grid, .two { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="eyebrow">FIN 556 Algorithmic Market Microstructure · Live demo</div>
+  <h1>Market making on order flow, in slow motion</h1>
+  <p class="lede">Watch a market maker quote both sides of the book, decide on what it has seen, and race its own latency.
+    Slow the clock down to a millionth of real speed, change how fast the trader is, and turn the forecast on or off.</p>
+  <div class="kpis">
+    <div class="kpi"><div class="v">63.8%</div><div class="k">of NVDA's next price moves called correctly (April test)</div></div>
+    <div class="kpi alt"><div class="v">0 of 630</div><div class="k">model-days of liquidity taking that made money</div></div>
+    <div class="kpi alt"><div class="v">−0.16¢</div><div class="k">per share for the best realistic market maker</div></div>
+    <div class="kpi"><div class="v">10–34×</div><div class="k">more daily value from speed than from the forecast</div></div>
+  </div>
+
+  <section>
+    <h2>The replay</h2>
+    <p class="sub">A synthetic market built to behave like a large-tick stock: long queues, a one-tick spread most of the time, and
+      bursts of aggressive orders that empty a level and move the price. Our trader quotes 100 shares at the best bid and ask,
+      joins the back of each queue, and reprices whenever the best prices move. Every decision reaches the exchange only
+      after the chosen latency.</p>
+    <div class="bar" role="toolbar" aria-label="Replay controls">
+      <button class="btn primary" id="play">Play</button>
+      <button class="btn" id="next" title="Jump to just before our next fill">Next fill →</button>
+      <div class="grp"><span class="lab">Slow motion</span>
+        <div class="seg" id="speed"><button data-v="200">1 ms = 5 s</button><button data-v="1000" class="on">1 ms = 1 s</button><button data-v="5000">5 ms = 1 s</button></div></div>
+      <div class="grp"><span class="lab">Latency</span>
+        <div class="seg" id="lat"><button data-v="0">0 µs</button><button data-v="105">105 µs</button><button data-v="272" class="on">272 µs · ours</button><button data-v="1000">1 ms</button></div></div>
+      <div class="grp"><span class="lab">Forecast</span>
+        <div class="seg" id="sig"><button data-v="0" class="on">Off</button><button data-v="1">On</button></div></div>
+      <div class="clock">Exchange clock <b class="num" id="clk">0.000000</b> s</div>
+    </div>
+    <div class="stage">
+      <div class="card" style="margin-bottom:16px">
+        <h3>Two clocks <span>what happened at the exchange, and when our response arrived</span></h3>
+        <svg id="lanes" width="100%" height="176" role="img" aria-label="Timeline of exchange events and our order actions"></svg>
+        <div class="legend">
+          <span><span class="sw" style="background:var(--navy)"></span>Trade, buyer aggressive</span>
+          <span><span class="sw" style="background:var(--grey)"></span>Trade, seller aggressive</span>
+          <span><span class="sw" style="background:var(--lgrey)"></span>Order added or cancelled</span>
+          <span><span class="sw" style="background:var(--blue)"></span>Our order or cancel in flight</span>
+          <span><span class="sw" style="background:#fff;border:2px solid var(--navy)"></span>Our fill</span>
+        </div>
+      </div>
+      <div class="grid">
+        <div class="card">
+          <h3>Order book <span id="bookstate"></span></h3>
+          <svg id="ladder" width="100%" height="345" role="img" aria-label="Order book with our position in each queue"></svg>
+          <div class="legend">
+            <span><span class="sw" style="background:var(--lgrey)"></span>Ahead of us</span>
+            <span><span class="sw" style="background:var(--navy)"></span>Our 100 shares</span>
+            <span><span class="sw" style="background:var(--pale)"></span>Behind us</span>
+          </div>
+        </div>
+        <div style="display:grid; gap:16px">
+          <div class="card">
+            <h3>Price, forecast and fills <span>last 40 ms</span></h3>
+            <svg id="price" width="100%" height="214" role="img" aria-label="Mid-price, model forecast and our fills"></svg>
+          </div>
+          <div class="two">
+            <div class="card">
+              <h3>Per share so far <span id="nfills"></span></h3>
+              <svg id="pnl" width="100%" height="150" role="img" aria-label="Profit and loss per share decomposed"></svg>
+            </div>
+            <div class="card">
+              <h3>Our fills <span>scored 10 ms later</span></h3>
+              <div class="feed num" id="feed"></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>Same market, different speeds</h2>
+    <p class="sub">The trader above, run over ten synthetic 12-second sessions at each latency, with and without the forecast.</p>
+    <div class="two">
+      <div class="card"><svg id="sweep" width="100%" height="300" role="img" aria-label="Loss by latency with and without the forecast"></svg></div>
+      <div style="display:grid; gap:12px; align-content:start">
+        <div class="callout"><b>The loss grows with every microsecond.</b> A slower trader's cancels arrive after the level has
+          already been swept, so more of its fills come from the price running straight through its quote.</div>
+        <div class="callout"><b>The forecast only pays when it is fast.</b> Pulling a quote is right, but useless if the
+          cancel lands after the move. At realistic latency it no longer helps in this market; in NVDA it added $167 a day, about 1% of the loss.</div>
+        <div class="note">Numbers on this chart are from the synthetic market and are not NVDA results.</div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>What NVDA showed</h2>
+    <p class="sub">Aggregate results from 671 million Nasdaq ITCH messages, February–April 2025, tested once on April. Daily gain in a
+      market maker's result from one change at a time.</p>
+    <div class="card"><svg id="levers" width="100%" height="230" role="img" aria-label="Value of speed versus prediction in NVDA"></svg></div>
+  </section>
+
+  <footer>
+    The replay uses generated order flow only; no exchange data appears on this page. The queue rules match the project's fill
+    simulator (join at the back; move up as orders ahead trade or cancel; fill on our turn or when the price trades through).
+    The forecast is a logistic function of queue imbalance, the feature that carried most of the real model. The synthetic market runs much faster than NVDA, so fills are scored 10 ms after they happen rather than one second.
+    See the <a href="../summary/">project summary</a> and the <a href="../results/">full results</a>.
+  </footer>
+</div>
+
+<script>
+/*ENGINE*/
+</script>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const NS = "http://www.w3.org/2000/svg";
+const C = { ink: "#17223A", body: "#47536A", muted: "#7A8597", line: "#E3E8EF", navy: "#1F3A5F", blue: "#3F6A9C",
+            lblue: "#9DB9DC", pale: "#E3EAF3", grey: "#A3ADBB", lgrey: "#D8DEE6" };
+function el(tag, attrs, parent, text) {
+  const n = document.createElementNS(NS, tag);
+  for (const k in attrs) n.setAttribute(k, attrs[k]);
+  if (text != null) n.textContent = text;
+  if (parent) parent.appendChild(n);
+  return n;
+}
+const clear = s => { while (s.firstChild) s.removeChild(s.firstChild); };
+const W = s => s.getBoundingClientRect().width;
+const cents = v => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(2) + "¢";
+const usd = p => "$" + (p / 100).toFixed(2);
+
+// ---------------------------------------------------------------- state
+const SESSION_US = 12e6, SEED = 7;
+const state = { latency: 272, signal: false, rate: 1000, playing: false, clock: 0 };
+const events = makeMarket(SEED, SESSION_US);
+let full, live;
+function rebuild(keepClock) {
+  full = new Strategy(events, { latency: state.latency, signal: state.signal, threshold: 0.85 }).runToEnd();
+  scoreFills(full.fills, full.mid, 10000);
+  const t = keepClock ? state.clock : firstInteresting();
+  live = new Strategy(events, { latency: state.latency, signal: state.signal, threshold: 0.85 });
+  state.clock = t; live.runTo(t);
+  draw();
+}
+function firstInteresting() {           // start just before a fill that came from a sweep
+  const f = full.fills.find(f => f.t > 400000 && f.how === "through") || full.fills.find(f => f.t > 400000);
+  return f ? Math.max(0, f.t - 2500) : 0;
+}
+function jumpNext() {
+  const f = full.fills.find(f => f.t > state.clock + 50);
+  if (!f) return;
+  const target = Math.max(state.clock, f.t - 1800);
+  live.runTo(target); state.clock = target; draw();
+}
+
+// ---------------------------------------------------------------- loop
+let last = null;
+function frame(ts) {
+  if (state.playing) {
+    if (last != null) {
+      const dt = Math.min(64, ts - last);
+      state.clock = Math.min(SESSION_US, state.clock + dt * state.rate / 1000);
+      live.runTo(state.clock);
+      if (state.clock >= SESSION_US) toggle(false);
+    }
+    last = ts; draw();
+  } else last = null;
+  requestAnimationFrame(frame);
+}
+function toggle(on) { state.playing = on ?? !state.playing; $("play").textContent = state.playing ? "Pause" : "Play"; }
+
+// ---------------------------------------------------------------- views
+const WIN = 3000;   // µs shown in the two-clocks view
+function drawLanes() {
+  const s = $("lanes"); clear(s);
+  const w = W(s), L = 96, R = w - 12, t1 = state.clock, t0 = t1 - WIN;
+  const x = t => L + (t - t0) / WIN * (R - L);
+  const yEx = 46, yUs = 128;
+  el("text", { x: 0, y: yEx + 4, "font-size": 12, fill: C.body, "font-weight": 600 }, s, "Exchange");
+  el("text", { x: 0, y: yUs + 4, "font-size": 12, fill: C.body, "font-weight": 600 }, s, "Our orders");
+  el("line", { x1: L, x2: R, y1: yEx, y2: yEx, stroke: C.line }, s);
+  el("line", { x1: L, x2: R, y1: yUs, y2: yUs, stroke: C.line }, s);
+  for (let k = Math.ceil(t0 / 500) * 500; k <= t1; k += 500) {
+    el("line", { x1: x(k), x2: x(k), y1: 14, y2: 160, stroke: "#F0F3F7" }, s);
+    el("text", { x: x(k), y: 174, "font-size": 10.5, fill: C.muted, "text-anchor": "middle" }, s, ((k / 1000) % 1000).toFixed(1) + " ms");
+  }
+  // exchange events in the window
+  let lo = 0, hi = live.i;
+  while (lo < hi) { const m = (lo + hi) >> 1; if (events[m].t < t0) lo = m + 1; else hi = m; }
+  for (let i = lo; i < live.i; i++) {
+    const e = events[i], xx = x(e.t);
+    if (e.type === "trade") {
+      const up = e.aggressor === "buy";
+      el("rect", { x: xx - 1.5, y: up ? yEx - 26 : yEx, width: 3, height: 26, fill: up ? C.navy : C.grey }, s);
+    } else el("rect", { x: xx - 0.75, y: yEx - 7, width: 1.5, height: 14, fill: C.lgrey }, s);
+  }
+  // price moves on the exchange lane
+  for (const [t, m] of live.mid) if (t >= t0 && t <= t1 && t > 0) {
+    el("circle", { cx: x(t), cy: 18, r: 3, fill: C.ink }, s);
+  }
+  el("text", { x: L - 6, y: 21, "font-size": 10.5, fill: C.muted, "text-anchor": "end" }, s, "price moves");
+  // our actions: sent at the market event, arrive after latency
+  for (const a of live.actions) {
+    if (a.at < t0 && a.sent < t0) continue;
+    if (a.sent > t1) continue;
+    const xs = x(Math.max(a.sent, t0)), xa = x(Math.min(a.at, t1)), inflight = a.at > t1;
+    const y = a.kind === "new" ? yUs - 10 : yUs + 10;
+    el("line", { x1: x(a.sent), x2: x(a.sent), y1: yEx + 10, y2: y, stroke: C.lblue, "stroke-dasharray": "2 3" }, s);
+    el("line", { x1: xs, x2: xa, y1: y, y2: y, stroke: C.blue, "stroke-width": 2.5, "stroke-linecap": "round", opacity: inflight ? 1 : 0.55 }, s);
+    if (!inflight) {
+      const late = a.result === "too late";
+      el("circle", { cx: xa, cy: y, r: 4, fill: late ? "#fff" : C.blue, stroke: C.blue, "stroke-width": 1.5 }, s);
+      if (late && a.at > t0) el("text", { x: xa + 6, y: y + 4, "font-size": 10.5, fill: C.body }, s, "too late");
+    }
+  }
+  el("text", { x: L - 6, y: yUs - 6, "font-size": 10.5, fill: C.muted, "text-anchor": "end" }, s, "new");
+  el("text", { x: L - 6, y: yUs + 14, "font-size": 10.5, fill: C.muted, "text-anchor": "end" }, s, "cancel");
+  for (const f of live.fills) if (f.t >= t0) {
+    el("circle", { cx: x(f.t), cy: yEx, r: 7, fill: "#fff", stroke: C.navy, "stroke-width": 2.5 }, s);
+    el("text", { x: x(f.t), y: yEx + 24, "font-size": 10.5, fill: C.navy, "text-anchor": "middle", "font-weight": 600 }, s,
+       (f.side === "B" ? "bought" : "sold") + (f.how === "through" ? " · run through" : ""));
+  }
+  el("line", { x1: R, x2: R, y1: 10, y2: 162, stroke: C.ink, "stroke-width": 1.5 }, s);
+  el("text", { x: R - 4, y: 10, "font-size": 10.5, fill: C.ink, "text-anchor": "end", "font-weight": 600 }, s, "now");
+  if (state.latency > 0) {
+    const xl = x(t1 - state.latency);
+    el("rect", { x: xl, y: 104, width: R - xl, height: 48, fill: C.pale, opacity: 0.5 }, s);
+    el("text", { x: xl - 6, y: 150, "font-size": 10.5, fill: C.blue, "text-anchor": "end" }, s, "decisions from the last " + state.latency + " µs are still in flight →");
+  }
+}
+
+function drawLadder() {
+  const s = $("ladder"); clear(s);
+  const w = W(s), snap = live.book.snapshot(5);
+  if (!isFinite(snap.bb) || !isFinite(snap.ba)) return;
+  const rows = [...snap.asks.slice().reverse().map(r => ["A", ...r]), ...snap.bids.map(r => ["B", ...r])];
+  const maxQ = Math.max(2000, ...rows.map(r => r[2]));
+  const px = 62, bw = w - px - 70, rh = 29;
+  rows.forEach(([side, p, q], k) => {
+    const y = 20 + k * rh + (side === "B" ? 12 : 0);
+    el("text", { x: px - 10, y: y + 18, "font-size": 12.5, fill: side === "B" ? C.blue : C.body, "text-anchor": "end", class: "num" }, s, "$" + (p / 100).toFixed(2));
+    el("rect", { x: px, y: y + 5, width: bw, height: 18, fill: "#F5F7FA", rx: 3 }, s);
+    const o = live.orders[side];
+    const sc = v => Math.max(0, v) / maxQ * bw;
+    if (o && o.price === p) {
+      const ahead = Math.min(o.ahead, q), behind = Math.max(0, q - ahead);
+      el("rect", { x: px, y: y + 5, width: sc(ahead), height: 18, fill: C.lgrey, rx: 2 }, s);
+      el("rect", { x: px + sc(ahead), y: y + 3, width: Math.max(6, sc(o.left)), height: 22, fill: C.navy, rx: 2 }, s);
+      el("rect", { x: px + sc(ahead) + Math.max(6, sc(o.left)), y: y + 5, width: sc(behind), height: 18, fill: C.pale, rx: 2 }, s);
+      el("text", { x: w - 2, y: y + 18, "font-size": 11.5, fill: C.navy, "text-anchor": "end", "font-weight": 600, class: "num" }, s, o.ahead.toLocaleString() + " ahead");
+    } else {
+      el("rect", { x: px, y: y + 5, width: sc(q), height: 18, fill: side === "B" ? "#C9D6E8" : "#DCE1E8", rx: 2 }, s);
+      el("text", { x: w - 2, y: y + 18, "font-size": 11.5, fill: C.muted, "text-anchor": "end", class: "num" }, s, q.toLocaleString());
+    }
+    for (const a of live.pending) if (a.side === side && a.price === p && a.kind === "new")
+      el("text", { x: px + 4, y: y + 1, "font-size": 10, fill: C.blue, "font-weight": 600 }, s, "our order in flight…");
+  });
+  const yMid = 20 + 5 * rh + 6;
+  el("line", { x1: px, x2: px + bw, y1: yMid, y2: yMid, stroke: C.line, "stroke-dasharray": "3 3" }, s);
+  el("text", { x: px, y: 12, "font-size": 11, fill: C.muted, "font-weight": 600 }, s, "ASKS");
+  const pos = live.pos;
+  $("bookstate").textContent = "spread " + (snap.ba - snap.bb) + "¢ · position " + (pos > 0 ? "+" : "") + pos;
+}
+
+function drawPrice() {
+  const s = $("price"); clear(s);
+  const w = W(s), L = 52, R = w - 46, top = 10, bot = 150, t1 = state.clock, t0 = t1 - 40000;
+  const x = t => L + (t - t0) / (t1 - t0) * (R - L);
+  const pts = live.mid.filter(([t]) => t >= t0 - 1e6);
+  let lo = Infinity, hi = -Infinity;
+  for (const [t, m] of pts) if (t >= t0) { lo = Math.min(lo, m); hi = Math.max(hi, m); }
+  const m0 = midAt(live.mid, t0); lo = Math.min(lo, m0); hi = Math.max(hi, m0);
+  if (!isFinite(lo)) return;
+  lo -= 1; hi += 1;
+  const y = v => bot - (v - lo) / (hi - lo) * (bot - top);
+  for (let v = Math.ceil(lo); v <= hi; v++) {
+    el("line", { x1: L, x2: R, y1: y(v), y2: y(v), stroke: "#F0F3F7" }, s);
+    el("text", { x: L - 6, y: y(v) + 4, "font-size": 10.5, fill: C.muted, "text-anchor": "end", class: "num" }, s, (v / 100).toFixed(2));
+  }
+  let d = `M${x(t0)},${y(m0)}`, prev = m0;
+  for (const [t, m] of pts) if (t > t0 && t <= t1) { d += `H${x(t)}V${y(m)}`; prev = m; }
+  d += `H${x(t1)}`;
+  el("path", { d, fill: "none", stroke: C.ink, "stroke-width": 1.8 }, s);
+  for (const f of live.fills) if (f.t >= t0) {
+    const sf = full.fills.find(g => g.t === f.t && g.side === f.side && g.price === f.price);
+    const bad = sf && sf.adverse < 0;
+    el("circle", { cx: x(f.t), cy: y(f.price + (f.side === "B" ? -0.15 : 0.15)), r: 5.5, fill: bad ? "#fff" : C.navy, stroke: C.navy, "stroke-width": 2 }, s);
+  }
+  el("text", { x: R + 6, y: y(prev) + 4, "font-size": 11, fill: C.ink, "font-weight": 600 }, s, "mid");
+  // forecast strip: P(up) recomputed from the book over the window
+  const sy = 168, sh = 26;
+  el("text", { x: L - 6, y: sy + 17, "font-size": 10.5, fill: C.muted, "text-anchor": "end" }, s, "P(up)");
+  el("rect", { x: L, y: sy, width: R - L, height: sh, fill: "#F5F7FA" }, s);
+  const hist = live.pHist || [];
+  for (const [t, p] of hist) if (t >= t0) {
+    const col = p > 0.5 ? C.navy : C.grey, a = Math.min(1, Math.abs(p - 0.5) * 2.2);
+    el("rect", { x: x(t), y: sy, width: Math.max(1.5, (R - L) / 400), height: sh, fill: col, opacity: a }, s);
+  }
+  const p = live.pUp;
+  el("text", { x: R + 6, y: sy + 17, "font-size": 11, fill: C.ink, "font-weight": 600, class: "num" }, s, Math.round(p * 100) + "%");
+  for (let k = 0; k <= 40; k += 10)
+    el("text", { x: x(t1 - k * 1000), y: 210, "font-size": 10, fill: C.muted, "text-anchor": "middle" }, s, k === 0 ? "now" : "−" + k + " ms");
+}
+
+function drawPnl() {
+  const s = $("pnl"); clear(s);
+  const done = full.fills.filter(f => f.t <= state.clock);
+  const sh = done.reduce((a, f) => a + f.size, 0);
+  $("nfills").textContent = sh ? sh.toLocaleString() + " shares" : "";
+  const w = W(s), base = 78, k = 46;
+  if (!sh) { el("text", { x: 0, y: 70, "font-size": 12.5, fill: C.muted }, s, "No fills yet."); return; }
+  const avg = key => done.reduce((a, f) => a + f[key] * f.size, 0) / sh;
+  const parts = [["Spread at fill", avg("spread")], ["Move after 10 ms", avg("adverse")], ["Rebate", 0.2]];
+  const net = parts.reduce((a, p) => a + p[1], 0);
+  const bars = [...parts, ["Net", net]];
+  const bw = (w - 20) / 4, sc = v => v * k;
+  let lvl = 0;
+  el("line", { x1: 0, x2: w, y1: base, y2: base, stroke: C.lgrey }, s);
+  bars.forEach(([lab, v], i) => {
+    const isNet = i === 3, x0 = 6 + i * bw, from = isNet ? 0 : lvl, to = isNet ? v : lvl + v;
+    const yA = base - sc(Math.max(from, to)), h = Math.max(1.5, Math.abs(sc(to - from)));
+    el("rect", { x: x0, y: yA, width: bw - 16, height: h, fill: isNet ? C.ink : v >= 0 ? C.navy : C.grey, rx: 2 }, s);
+    el("text", { x: x0 + (bw - 16) / 2, y: v >= 0 ? yA - 5 : yA + h + 13, "font-size": 11.5, fill: C.ink, "text-anchor": "middle", "font-weight": 600, class: "num" }, s, cents(v));
+    el("text", { x: x0 + (bw - 16) / 2, y: 146, "font-size": 10.5, fill: C.body, "text-anchor": "middle" }, s, lab);
+    if (!isNet) lvl += v;
+  });
+}
+
+function drawFeed() {
+  const f = full.fills.filter(f => f.t <= state.clock).slice(-12).reverse();
+  $("feed").innerHTML = f.length ? f.map(g => {
+    const net = g.spread + g.adverse + 0.2;
+    return `<div><span>${(g.t / 1e6).toFixed(4)} s</span><span>${g.side === "B" ? "Bought" : "Sold"} ${g.size} at ${usd(g.price)}${g.how === "through" ? " · run through" : ""}</span><span class="${net >= 0 ? "pos" : "neg"}" style="text-align:right">${cents(net)}</span></div>`;
+  }).join("") : '<div style="display:block;color:#7A8597">Fills appear here, scored 10 ms later.</div>';
+}
+
+function draw() { drawLanes(); drawLadder(); drawPrice(); drawPnl(); drawFeed(); $("clk").textContent = (state.clock / 1e6).toFixed(6); }
+
+// keep a short history of the forecast for the strip
+const origDecide = Strategy.prototype.decide;
+Strategy.prototype.decide = function (e, bb, ba) {
+  (this.pHist ||= []).push([e.t, this.pUp]);
+  if (this.pHist.length > 4000) this.pHist.splice(0, 2000);
+  return origDecide.call(this, e, bb, ba);
+};
+
+// ---------------------------------------------------------------- static charts
+const GRID = /*GRID*/null;
+function drawSweep() {
+  const s = $("sweep"); clear(s);
+  const w = W(s), L = 64, R = w - 112, top = 18, bot = 250;
+  const Ls = GRID.latencies, xs = [0, 1, 2, 3, 4, 5];
+  const x = i => L + i / (Ls.length - 1) * (R - L);
+  const all = [...GRID.plain, ...GRID.signal].map(d => d.pnl);
+  const lo = Math.min(...all) * 1.12, hi = 0;
+  const y = v => top + (hi - v) / (hi - lo) * (bot - top);
+  for (let v = 0; v >= lo; v -= 200) {
+    el("line", { x1: L, x2: R, y1: y(v), y2: y(v), stroke: v === 0 ? C.lgrey : "#F0F3F7" }, s);
+    el("text", { x: L - 8, y: y(v) + 4, "font-size": 11, fill: C.muted, "text-anchor": "end", class: "num" }, s, v === 0 ? "$0" : "−$" + (-v));
+  }
+  el("rect", { x: x(3) - 22, y: top - 6, width: 44, height: bot - top + 6, fill: C.pale, opacity: 0.6 }, s);
+  el("text", { x: x(3), y: top + 4, "font-size": 11, fill: C.blue, "text-anchor": "middle", "font-weight": 600 }, s, "ours");
+  for (const [key, col, lab] of [["plain", C.grey, "Quoting only"], ["signal", C.navy, "With the forecast"]]) {
+    const d = GRID[key];
+    el("path", { d: d.map((p, i) => (i ? "L" : "M") + x(i) + "," + y(p.pnl)).join(""), fill: "none", stroke: col, "stroke-width": 2.6 }, s);
+    d.forEach((p, i) => el("circle", { cx: x(i), cy: y(p.pnl), r: 4.5, fill: col }, s));
+    const lp = d[d.length - 1];
+    el("text", { x: R + 10, y: y(lp.pnl) + (key === "signal" ? 10 : -4), "font-size": 12.5, fill: col, "font-weight": 600 }, s, lab);
+  }
+  Ls.forEach((l, i) => el("text", { x: x(i), y: bot + 20, "font-size": 11.5, fill: C.body, "text-anchor": "middle" }, s, l === 1000 ? "1 ms" : l + " µs"));
+  el("text", { x: (L + R) / 2, y: bot + 42, "font-size": 12, fill: C.muted, "text-anchor": "middle" }, s, "Latency: market event to our order reaching the exchange");
+  el("text", { x: 0, y: 10, "font-size": 12, fill: C.muted }, s, "Result per 12-second session");
+  const th0 = Math.round(GRID.plain[0].th * 100), th5 = Math.round(GRID.plain[5].th * 100);
+  el("text", { x: x(5) - 6, y: y(GRID.plain[5].pnl) + 26, "font-size": 11.5, fill: C.body, "text-anchor": "end" }, s, `fills from a run-through: ${th0}% → ${th5}%`);
+}
+
+function drawLevers() {
+  const s = $("levers"); clear(s);
+  const rows = [["Better prediction (LightGBM signal)", 167, C.lblue], ["Order delay 85 µs → 0", 1596, C.navy],
+                ["React at book events, not every 100 ms", 2411, C.navy], ["No latency at all", 5662, C.navy]];
+  const w = W(s), L = 300, R = w - 150, rh = 46, x = v => L + v / 6000 * (R - L);
+  rows.forEach(([lab, v, col], i) => {
+    const yy = 14 + i * rh;
+    el("text", { x: L - 12, y: yy + 19, "font-size": 13.5, fill: C.ink, "text-anchor": "end" }, s, lab);
+    el("rect", { x: L, y: yy + 4, width: 0, height: 22, fill: col, rx: 2 }, s).animate?.([{ width: 0 }, { width: x(v) - L }], { duration: 900, fill: "forwards", easing: "ease-out", delay: i * 120 });
+    const r = s.lastChild; r.setAttribute("width", x(v) - L);
+    el("text", { x: x(v) + 8, y: yy + 20, "font-size": 14, fill: C.ink, "font-weight": 700, class: "num" }, s,
+       "+$" + v.toLocaleString() + (v > 167 ? `  (${Math.round(v / 167)}×)` : ""));
+  });
+  el("line", { x1: x(167), x2: x(167), y1: 8, y2: 14 + 4 * rh, stroke: C.blue, "stroke-dasharray": "3 3" }, s);
+  el("text", { x: L, y: 14 + 4 * rh + 16, "font-size": 12, fill: C.muted }, s, "Gain in daily P&L, NVDA market maker, April 2025. Multiples are relative to the forecast.");
+}
+
+// ---------------------------------------------------------------- wiring
+function seg(id, fn) {
+  $(id).addEventListener("click", ev => {
+    const b = ev.target.closest("button"); if (!b) return;
+    for (const x of $(id).children) x.classList.toggle("on", x === b);
+    fn(b.dataset.v);
+  });
+}
+seg("speed", v => { state.rate = +v; });
+seg("lat", v => { state.latency = +v; rebuild(true); });
+seg("sig", v => { state.signal = v === "1"; rebuild(true); });
+$("play").addEventListener("click", () => toggle());
+$("next").addEventListener("click", () => { toggle(false); jumpNext(); });
+document.addEventListener("keydown", e => {
+  if (e.code === "Space") { e.preventDefault(); toggle(); }
+  if (e.code === "ArrowRight") { toggle(false); jumpNext(); }
+});
+window.addEventListener("resize", () => { draw(); drawSweep(); drawLevers(); });
+rebuild(false); drawSweep(); drawLevers();
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
