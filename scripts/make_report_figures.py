@@ -446,8 +446,65 @@ def fig_second_stock(res: Path, out: Path, other: str = "TSLA"):
     save(fig, out, "second_stock")
 
 
+def fig_stocks(res: Path, out: Path, others=("AAPL", "TSLA")):
+    """NVDA and every other stock with results, three panels, one dot per stock (for FINAL_REPORT.md)."""
+    sys.path.insert(0, str(ROOT / "scripts"))
+    from compare_stocks import metrics
+    stocks = [("NVDA", res, BLUE)] + [(t, res / t.lower(), c) for t, c in zip(others, (AQUA, VIOLET))
+                                      if (res / t.lower() / "e12" / "test_grid.csv").exists()]
+    if len(stocks) < 3:
+        print("  stocks: skipped (needs results for all of " + ", ".join(others) + ")")
+        return
+    m = {t: metrics(f) for t, f, _ in stocks}
+
+    def get(t, sec, key):
+        return float([v for (s_, k), (v, _) in m[t].items() if s_.startswith(sec) and k.startswith(key)][0])
+
+    panels = [
+        ("The market: how often the spread is one cent, and how fills happen", "%", (0, 100), 20, [
+            ("Book events at a 1-cent spread", lambda t: 100 * get(t, "Market", "Share of book")),
+            ("Posted fills where the price ran through", lambda t: 100 * get(t, "Posting", "Fills by")),
+        ], None),
+        ("Forecasts: accuracy of the direction call", "%", (50, 70), 5, [
+            ("Next move, queue imbalance alone", lambda t: 100 * get(t, "Direction", "Accuracy, queue")),
+            ("Next move, LightGBM (38 features)", lambda t: 100 * get(t, "Direction", "Accuracy, LightGBM")),
+            ("Sign of the 10 ms change, LightGBM", lambda t: 100 * get(t, "Prediction", "LightGBM hit")),
+        ], 50),
+        ("Market making: rebate per share needed to break even", "¢", (0, 2.0), 0.5, [
+            ("Quote, deciding every 100 ms", lambda t: get(t, "Quoting, 100", "No signal: break")),
+            ("Quote, deciding at book events", lambda t: get(t, "Quoting, book", "No signal: break")),
+            ("… with no delay at all", lambda t: get(t, "Quoting, book", "No delay")),
+        ], 0.32),
+    ]
+    heights = [len(p[4]) + 0.9 for p in panels]
+    fig, axes = plt.subplots(3, 1, figsize=(W, 4.9), gridspec_kw={"height_ratios": heights, "hspace": 0.95})
+    for ax, (title, unit, lim, step, rows, ref) in zip(axes, panels):
+        y = np.arange(len(rows))[::-1]
+        for yi, (lab, f) in zip(y, rows):
+            vals = [f(t) for t, _, _ in stocks]
+            ax.plot([min(vals), max(vals)], [yi, yi], color=LIGHT, lw=2.4, zorder=1)
+            for (t, _, col), v in zip(stocks, vals):
+                dot(ax, v, yi, col, size=48)
+        if ref is not None:
+            ax.axvline(ref, color=MUTED, lw=0.9, zorder=0)
+            ax.text(ref + 0.01 * (lim[1] - lim[0]), len(rows) - 0.45,
+                    "coin flip" if unit == "%" else "highest rebate tested", fontsize=7.2, color=INK2)
+        ax.set_yticks(y, [r[0] for r in rows])
+        ax.set_xlim(lim[0] - 0.02 * (lim[1] - lim[0]), lim[1])
+        ax.set_xticks(np.arange(lim[0], lim[1] + step / 10, step))
+        ax.xaxis.set_major_formatter(matplotlib.ticker.FuncFormatter(
+            (lambda v, _: f"{v:.0f}%") if unit == "%" else (lambda v, _: f"{v:.1f}¢")))
+        ax.spines["bottom"].set_bounds(*lim)
+        ax.set_ylim(-0.6, len(rows) - 0.15)
+        ax.grid(axis="y", visible=False)
+        ax.set_title(title, fontsize=8.8)
+    handles = [plt.Line2D([], [], marker="o", ls="", color=c, markersize=6.5, label=t) for t, _, c in stocks]
+    fig.legend(handles=handles, loc="upper right", ncol=len(stocks), bbox_to_anchor=(0.99, 1.005))
+    save(fig, out, "stocks")
+
+
 FIGURES = [fig_r2_horizon, fig_importance, fig_days, fig_direction, fig_costs, fig_markouts, fig_waterfall,
-           fig_breakeven, fig_levers, fig_parsers, fig_second_stock]
+           fig_breakeven, fig_levers, fig_parsers, fig_second_stock, fig_stocks]
 
 
 def main(argv=None) -> int:

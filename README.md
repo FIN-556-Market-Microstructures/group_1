@@ -30,6 +30,7 @@ Our price measure is the mid-price: the average of the best available buy price 
 
 | What | Where |
 |---|---|
+| **Final report** | [FINAL_REPORT.md](FINAL_REPORT.md) (NVDA, AAPL, TSLA) · PDF version in [report/](report/) |
 | Results, findings, every table | [Results](docs/results.md) · [Project summary](docs/summary.md) |
 | Each experiment's question, settings and exact commands | [Experiments](docs/experiments.md) |
 | Data formats | [Shared schema](docs/schema.md) |
