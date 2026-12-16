@@ -44,7 +44,7 @@
   .clock { margin-left: auto; font-size: 13px; color: var(--body); }
   .clock b { color: var(--ink); }
   .stage { border: 1px solid var(--line); border-top: 0; border-radius: 0 0 10px 10px; padding: 16px; }
-  .grid { display: grid; grid-template-columns: 300px 1fr; gap: 16px; }
+  .grid { display: grid; grid-template-columns: 430px 1fr; gap: 16px; }
   .card { border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; background: #fff; }
   .card h3 { margin: 0 0 8px; font-size: 12px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); font-weight: 600; display: flex; justify-content: space-between; }
   .card h3 span { text-transform: none; letter-spacing: 0; font-weight: 500; }
@@ -57,6 +57,30 @@
   .feed .pos { color: var(--navy); font-weight: 600; } .feed .neg { color: var(--grey); font-weight: 600; }
   .two { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
   .callout { border-left: 3px solid var(--navy); background: var(--pale); padding: 10px 14px; border-radius: 0 8px 8px 0; color: var(--ink); font-size: 14px; }
+
+  /* depth-of-market ladder */
+  .domcard { background: #121B2E; border-color: #121B2E; color: #DCE3EE; align-self: start; }
+  .domcard h3 { color: #8E9BB0; } .domcard h3 span { color: #C3CDDB; }
+  .dom { width: 100%; border-collapse: collapse; font-family: "JetBrains Mono", ui-monospace, Menlo, monospace; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+  .dom th { font: 600 10.5px Inter, system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #8E9BB0; padding: 4px 6px 7px; text-align: center; border-bottom: 1px solid #2A3753; }
+  .dom td { height: 26px; padding: 0 6px; border-bottom: 1px solid #1C2740; text-align: right; position: relative; white-space: nowrap; }
+  .dom td.px { text-align: center; color: #DCE3EE; background: #18233A; font-weight: 500; width: 74px; }
+  .dom td.b, .dom td.a { width: 74px; }
+  .dom td .dbar { position: absolute; bottom: 3px; height: 3px; border-radius: 2px; }
+  .dom td.b .dbar { right: 0; background: #5B8BC9; } .dom td.a .dbar { left: 0; background: #8E9BB0; }
+  .dom td.b span, .dom td.a span { position: relative; }
+  .dom td.a { text-align: left; }
+  .dom tr.bb td.px { background: #2C5283; color: #fff; font-weight: 700; }
+  .dom tr.ba td.px { background: #4A5871; color: #fff; font-weight: 700; }
+  .dom tr.bb td.b, .dom tr.ba td.a { font-weight: 700; color: #fff; }
+  .dom td.my { width: 92px; text-align: center; font-size: 11.5px; }
+  .dom .mine { display: inline-block; padding: 1px 6px; border-radius: 3px; background: #DCE3EE; color: #121B2E; font-weight: 700; }
+  .dom .fly { display: inline-block; padding: 1px 6px; border-radius: 3px; border: 1px dashed #8FB0DA; color: #8FB0DA; }
+  .dom td.tr { width: 64px; color: #8E9BB0; text-align: left; }
+  .dom td.tr .hit { color: #fff; font-weight: 700; }
+  .dom tr.gap td { color: #56637A; }
+  .domfoot { display: flex; justify-content: space-between; gap: 10px; margin-top: 10px; font: 12px Inter, system-ui, sans-serif; color: #A9B5C7; }
+  .domfoot b { color: #fff; font-family: "JetBrains Mono", ui-monospace, monospace; font-weight: 600; }
   footer { margin-top: 40px; padding-top: 16px; border-top: 1px solid var(--line); color: var(--muted); font-size: 12.5px; }
   a { color: var(--navy); }
   @media (max-width: 900px) { .grid, .two { grid-template-columns: 1fr; } .kpis { grid-template-columns: repeat(2, 1fr); } }
@@ -105,14 +129,13 @@
         </div>
       </div>
       <div class="grid">
-        <div class="card">
-          <h3>Order book <span id="bookstate"></span></h3>
-          <svg id="ladder" width="100%" height="345" role="img" aria-label="Order book with our position in each queue"></svg>
-          <div class="legend">
-            <span><span class="sw" style="background:var(--lgrey)"></span>Ahead of us</span>
-            <span><span class="sw" style="background:var(--navy)"></span>Our 100 shares</span>
-            <span><span class="sw" style="background:var(--pale)"></span>Behind us</span>
-          </div>
+        <div class="card domcard">
+          <h3>Depth of market <span id="bookstate"></span></h3>
+          <table class="dom" aria-label="Order book ladder with our orders and recent trades">
+            <thead><tr><th>Our bid</th><th>Bid size</th><th>Price</th><th>Ask size</th><th>Our ask</th><th>Traded</th></tr></thead>
+            <tbody id="ladder"></tbody>
+          </table>
+          <div class="domfoot"><span>Position <b id="dpos">0</b></span><span>Spread <b id="dspr">1¢</b></span><span>Last <b id="dlast">–</b></span></div>
         </div>
         <div style="display:grid; gap:16px">
           <div class="card">
@@ -286,36 +309,43 @@ function drawLanes() {
 }
 
 function drawLadder() {
-  const s = $("ladder"); clear(s);
-  const w = W(s), snap = live.book.snapshot(5);
-  if (!isFinite(snap.bb) || !isFinite(snap.ba)) return;
-  const rows = [...snap.asks.slice().reverse().map(r => ["A", ...r]), ...snap.bids.map(r => ["B", ...r])];
-  const maxQ = Math.max(2000, ...rows.map(r => r[2]));
-  const px = 62, bw = w - px - 70, rh = 29;
-  rows.forEach(([side, p, q], k) => {
-    const y = 20 + k * rh + (side === "B" ? 12 : 0);
-    el("text", { x: px - 10, y: y + 18, "font-size": 12.5, fill: side === "B" ? C.blue : C.body, "text-anchor": "end", class: "num" }, s, "$" + (p / 100).toFixed(2));
-    el("rect", { x: px, y: y + 5, width: bw, height: 18, fill: "#F5F7FA", rx: 3 }, s);
+  const tb = $("ladder"), b = live.book, bb = b.bestBid(), ba = b.bestAsk();
+  if (!isFinite(bb) || !isFinite(ba)) return;
+  const top = ba + 5, bot = bb - 5, t1 = state.clock;
+  // trades at each price in the last 5 ms, and the latest one
+  const traded = new Map(); let last = null;
+  for (let i = live.i - 1; i >= 0 && events[i].t >= t1 - 5000; i--) {
+    const e = events[i]; if (e.type !== "trade") continue;
+    const k = traded.get(e.price) || { q: 0, fresh: false };
+    k.q += e.size; if (t1 - e.t < 400) k.fresh = true; traded.set(e.price, k);
+    if (!last) last = e;
+  }
+  let maxQ = 1;
+  for (let p = bot; p <= top; p++) maxQ = Math.max(maxQ, p <= bb ? b.size("B", p) : 0, p >= ba ? b.size("A", p) : 0);
+  const cell = (side, p, q) => {
+    if (!q) return `<td class="${side}"></td>`;
+    const w = Math.max(4, q / maxQ * 100);
+    return `<td class="${side}"><div class="dbar" style="width:${w}%"></div><span>${q.toLocaleString()}</span></td>`;
+  };
+  const mine = (side, p) => {
     const o = live.orders[side];
-    const sc = v => Math.max(0, v) / maxQ * bw;
-    if (o && o.price === p) {
-      const ahead = Math.min(o.ahead, q), behind = Math.max(0, q - ahead);
-      el("rect", { x: px, y: y + 5, width: sc(ahead), height: 18, fill: C.lgrey, rx: 2 }, s);
-      el("rect", { x: px + sc(ahead), y: y + 3, width: Math.max(6, sc(o.left)), height: 22, fill: C.navy, rx: 2 }, s);
-      el("rect", { x: px + sc(ahead) + Math.max(6, sc(o.left)), y: y + 5, width: sc(behind), height: 18, fill: C.pale, rx: 2 }, s);
-      el("text", { x: w - 2, y: y + 18, "font-size": 11.5, fill: C.navy, "text-anchor": "end", "font-weight": 600, class: "num" }, s, o.ahead.toLocaleString() + " ahead");
-    } else {
-      el("rect", { x: px, y: y + 5, width: sc(q), height: 18, fill: side === "B" ? "#C9D6E8" : "#DCE1E8", rx: 2 }, s);
-      el("text", { x: w - 2, y: y + 18, "font-size": 11.5, fill: C.muted, "text-anchor": "end", class: "num" }, s, q.toLocaleString());
-    }
-    for (const a of live.pending) if (a.side === side && a.price === p && a.kind === "new")
-      el("text", { x: px + 4, y: y + 1, "font-size": 10, fill: C.blue, "font-weight": 600 }, s, "our order in flight…");
-  });
-  const yMid = 20 + 5 * rh + 6;
-  el("line", { x1: px, x2: px + bw, y1: yMid, y2: yMid, stroke: C.line, "stroke-dasharray": "3 3" }, s);
-  el("text", { x: px, y: 12, "font-size": 11, fill: C.muted, "font-weight": 600 }, s, "ASKS");
-  const pos = live.pos;
-  $("bookstate").textContent = "spread " + (snap.ba - snap.bb) + "¢ · position " + (pos > 0 ? "+" : "") + pos;
+    if (o && o.price === p) { const k = o.ahead === 0 ? "front" : o.ahead >= 1000 ? (o.ahead / 1000).toFixed(1) + "k ahead" : o.ahead + " ahead";
+      return `<span class="mine" title="${o.ahead.toLocaleString()} shares ahead of us">${o.left} · ${k}</span>`; }
+    if (live.pending.some(a => a.side === side && a.price === p && a.kind === "new")) return `<span class="fly">sent</span>`;
+    return "";
+  };
+  let rows = "";
+  for (let p = top; p >= bot; p--) {
+    const q = p >= ba ? b.size("A", p) : 0, qb = p <= bb ? b.size("B", p) : 0;
+    const cls = p === bb ? "bb" : p === ba ? "ba" : (p > bb && p < ba) ? "gap" : "";
+    const tr = traded.get(p);
+    rows += `<tr class="${cls}"><td class="my">${p <= bb ? mine("B", p) : ""}</td>${cell("b", p, qb)}<td class="px">${(p / 100).toFixed(2)}</td>${cell("a", p, q)}<td class="my">${p >= ba ? mine("A", p) : ""}</td><td class="tr">${tr ? `<span class="${tr.fresh ? "hit" : ""}">${tr.q.toLocaleString()}</span>` : ""}</td></tr>`;
+  }
+  tb.innerHTML = rows;
+  $("dpos").textContent = (live.pos > 0 ? "+" : "") + live.pos;
+  $("dspr").textContent = (ba - bb) + "¢";
+  $("dlast").textContent = last ? `${last.size} @ ${(last.price / 100).toFixed(2)} ${last.aggressor === "buy" ? "↑" : "↓"}` : "–";
+  $("bookstate").textContent = "NVDA-like · synthetic";
 }
 
 function drawPrice() {
@@ -366,7 +396,7 @@ function drawPnl() {
   const w = W(s), base = 78, k = 46;
   if (!sh) { el("text", { x: 0, y: 70, "font-size": 12.5, fill: C.muted }, s, "No fills yet."); return; }
   const avg = key => done.reduce((a, f) => a + f[key] * f.size, 0) / sh;
-  const parts = [["Spread at fill", avg("spread")], ["Move after 10 ms", avg("adverse")], ["Rebate", 0.2]];
+  const parts = [["Spread", avg("spread")], ["Move, 10 ms", avg("adverse")], ["Rebate", 0.2]];
   const net = parts.reduce((a, p) => a + p[1], 0);
   const bars = [...parts, ["Net", net]];
   const bw = (w - 20) / 4, sc = v => v * k;
