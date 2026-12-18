@@ -1,7 +1,7 @@
 # Order Flow Imbalance and Short-Term Price Prediction
 
-**Project site:** https://fin-556-market-microstructures.github.io/project_repo/ (guide, results, experiments log)  
-**Live demo:** https://fin-556-market-microstructures.github.io/project_repo/demo/ (the strategy in slow motion, and the full story with interactive charts)  
+**Project site:** https://fin-556-market-microstructures.github.io/group_1/ (guide, results, experiments log)  
+**Live demo:** https://fin-556-market-microstructures.github.io/group_1/demo/ (the strategy in slow motion, and the full story with interactive charts)  
 
 ## About the Project
 
@@ -19,7 +19,7 @@ Our price measure is the mid-price: the average of the best available buy price 
 
 ## What We Found
 
-**Short-term moves are predictable, but not tradable with these signals.** The full story is on one page: the [project summary](https://fin-556-market-microstructures.github.io/project_repo/summary/).
+**Short-term moves are predictable, but not tradable with these signals.** The full story is on one page: the [project summary](https://fin-556-market-microstructures.github.io/group_1/summary/).
 
 - **Prediction works, modestly and consistently.** LightGBM on 38 order book features explains 2.1% of the mid change 10 ms ahead and calls 68% of moves right; at book events it calls the direction of the next move 64% of the time, every test day. Queue imbalance beats order flow imbalance as a predictor.
 - **Crossing the spread loses**, even with free trading: the forecasts are worth about a tenth of the cost.

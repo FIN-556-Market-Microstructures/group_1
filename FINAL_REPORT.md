@@ -150,7 +150,7 @@ The direct approach: when the forecast is strong, buy at the ask (or sell at the
 
 ### 4.2 Posting quotes, and who fills them
 
-The other approach is to be the one who *earns* the spread: post a bid and an ask and wait for someone to trade against them. Whether a posted order fills depends on its place in the queue, so we built a fill simulator that tracks our order through every real message at its price. We join the back of the queue, move up as orders ahead of us trade or cancel, and fill when our turn comes or when the price trades through us. Checked against the independently rebuilt book on 32 days, it matched the queue in front of us in 63,918 of 63,918 cases. An interactive demonstration is on the [project website](https://fin-556-market-microstructures.github.io/project_repo/fill-demo/).
+The other approach is to be the one who *earns* the spread: post a bid and an ask and wait for someone to trade against them. Whether a posted order fills depends on its place in the queue, so we built a fill simulator that tracks our order through every real message at its price. We join the back of the queue, move up as orders ahead of us trade or cancel, and fill when our turn comes or when the price trades through us. Checked against the independently rebuilt book on 32 days, it matched the queue in front of us in 63,918 of 63,918 cases. An interactive demonstration is on the [project website](https://fin-556-market-microstructures.github.io/group_1/fill-demo/).
 
 The simulator shows the core problem of market making, *adverse selection* (Glosten and Milgrom, 1985). A quote earns about a third of a cent against the mid-price at the moment it fills. Within 100 ms the price has moved against it by more, on every one of the 32 days. The traders who hit our quotes tend to know something. Half of all fills happen because the price is moving straight through our quote, and those earn almost nothing and lose the most.
 
@@ -361,7 +361,7 @@ Order flow does predict the next price move in NVIDIA, Apple and Tesla: modestly
 
 All code, tests and documentation are in this repository. Every experiment has a single script and a documented command ([docs/experiments.md](docs/experiments.md)); full results tables are in [docs/results.md](docs/results.md). `scripts/run_stock.py` reruns the whole study for any Nasdaq ticker, and `scripts/compare_stocks.py` builds the cross-stock table (runbook: [tickets/T11-second-stock.md](tickets/T11-second-stock.md)). The market data is licensed for the course and is not included; only aggregate results are published. The figures are generated from the results tables by `scripts/make_report_figures.py`. A typeset PDF version of this report is in [report/main.pdf](report/main.pdf).
 
-- **Project repository and website:** https://github.com/FIN-556-Market-Microstructures/project_repo, https://fin-556-market-microstructures.github.io/project_repo/
+- **Project repository and website:** https://github.com/FIN-556-Market-Microstructures/project_repo, https://fin-556-market-microstructures.github.io/group_1/
 - **pcapmbo:** https://github.com/FIN-556-Market-Microstructures/pcapmbo
 - **Claude skill:** `skills/microstructure-lab/` in this repository; packaged with `python scripts/package_skill.py`.
 

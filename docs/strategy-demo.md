@@ -4,7 +4,7 @@ The live demo has its own page, outside this site's layout so it can use the ful
 
 **[Open the live demo →](demo/index.html){ .md-button .md-button--primary target=_blank }**
 
-https://fin-556-market-microstructures.github.io/project_repo/demo/
+https://fin-556-market-microstructures.github.io/group_1/demo/
 
 It tells the project's story in ten chapters, with interactive charts:
 

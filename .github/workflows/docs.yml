@@ -1,5 +1,5 @@
 # Builds the MkDocs site and publishes it to GitHub Pages:
-#   https://fin-556-market-microstructures.github.io/project_repo/
+#   https://fin-556-market-microstructures.github.io/group_1/
 #
 # - Push to main (docs changed): build, then deploy.
 # - Pull request (docs changed): build only, so broken links fail the PR check.
