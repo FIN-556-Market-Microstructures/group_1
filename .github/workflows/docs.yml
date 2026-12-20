@@ -43,7 +43,9 @@ jobs:
           path: site
 
   deploy:
-    if: github.event_name != 'pull_request'
+    # publish only from the team's own repos (project_repo, group_1); in copies such as the
+    # course submission repo, where Pages is off, the site is still built as a check
+    if: github.event_name != 'pull_request' && github.repository_owner == 'FIN-556-Market-Microstructures'
     needs: build
     runs-on: ubuntu-latest
     environment:
